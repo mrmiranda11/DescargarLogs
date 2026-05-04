@@ -5,7 +5,7 @@ import cors from 'cors';
 import { connectSftpDemo } from './services/SftpService';
 
 const allowedOrigins=[
-    'http://localhost:5173'
+    'http://localhost:4010'
 ];
 
 //import dotenv from 'dotenv'
@@ -58,7 +58,7 @@ app.use(cors({origin:allowedOrigins,credentials: true}));
 app.use('/',SftpRoutes);
 
 
-const PORT = 3000;
+const PORT = 3001;
 app.listen(PORT, () => {
   console.log(`Servidor escuchando en http://localhost:${PORT}`);
 });

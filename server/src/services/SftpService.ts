@@ -86,53 +86,83 @@ export async function connectSftpDemo(parameter: any, req: Request, res: Respons
 
         //descargar archivo
         for (const instance of parameter.instancias) {
-            pathLocal = "C:/Users/e10517a/Documents/NetBeansProjects/DescargarSeo" + parameter.dirLocal + instance;
+            pathLocal = "C:/Users/e10517a/Books/NetBeansProjects/DescargarSeo" + parameter.dirLocal + instance;
             ensureDirExists(pathLocal);
             res.write(`data: ${JSON.stringify({ type: 'info', message: `Instancia:  ${instance}` })}\n\n`);
-            for (const file of parameter.files) {
-                if (parameter.fecha) {
-                    pathRemoto = parameter.dirRemoto + instance + file + "-" + parameter.fecha + ".log.gz";
-                    res.write(`data: ${JSON.stringify({ type: 'progress', message: `Inicio la descarga de ${file}-${parameter.fecha}.log` })}\n\n`);
-                    try {
-                        const stats = await sftp.stat(pathRemoto);
-                        fileLocal = pathLocal + file + "-" + parameter.fecha + ".log.gz";
-                        pathGzIn = pathLocal + file + "-" + parameter.fecha + ".log.gz";
-                        pathGzOut = pathGzIn.substring(0, pathGzIn.length - 3);
-                    } catch (err: any) {
-                        if (err.code === 2 || err.code === 'ENOENT') { // código 2 = No such file 
-                            pathRemoto = pathRemoto.substring(0, pathRemoto.length - 3)
-                            fileLocal = pathLocal + file + "-" + parameter.fecha + ".log";
-                            pathGzIn = pathLocal + file + "-" + parameter.fecha + ".log";
-                            pathGzOut = pathGzIn
-                        } else {
-                            res.write(`data: ${JSON.stringify({ type: 'progress', message: err })}\n\n`);
+            if (parameter.platform === "AWS") {
+                pathRemoto = parameter.dirRemoto + instance ;
+                const files = await sftp.list(pathRemoto);
+                for (const item of files) {
+                    if (item.type === "-") {
+                        if (item.name.includes("excepciones") || item.name.includes("health") || item.name.includes("tiempos") || item.name.includes("splunk") || item.name.includes("catalogaciones")) {
+                            continue;
                         }
+                        res.write(`data: ${JSON.stringify({ type: 'progress', message: `Inicio la descarga de ${item.name}` })}\n\n`);
+                        await sftp.fastGet(pathRemoto + item.name, pathLocal + item.name, {
+                            concurrency: 64, // número de bloques simultáneos 
+                            chunkSize: 32768 // tamaño de cada bloque en bytes 
+                        });
+                        console.log("pathRemoto >> " , pathRemoto + item.name , pathLocal + item.name);
+                        // Descomprimir usando pipeline
+                        /*if (pathGzIn.includes(".gz")) {
+                            await pipe(
+                                fs.createReadStream(pathGzIn),
+                                zlib.createGunzip(),
+                                fs.createWriteStream(pathGzOut)
+                            );
+                        }**/
                     }
-                    await sftp.fastGet(pathRemoto, fileLocal, {
-                        concurrency: 64, // número de bloques simultáneos 
-                        chunkSize: 32768 // tamaño de cada bloque en bytes 
-                    });
-                    
-                    // Descomprimir usando pipeline
-                    if(pathGzIn.includes(".gz")) {
-                        await pipe(
-                            fs.createReadStream(pathGzIn),
-                            zlib.createGunzip(),
-                            fs.createWriteStream(pathGzOut)
-                        );
-                    }
-                } else {
-                    pathRemoto = parameter.dirRemoto + instance + file + ".log";
-                    res.write(`data: ${JSON.stringify({ type: 'progress', message: `Inicio la descarga de ${file}.log` })}\n\n`);
-                    await sftp.fastGet(pathRemoto, pathLocal + file + ".log", {
-                        concurrency: 64, // número de bloques simultáneos 
-                        chunkSize: 32768 // tamaño de cada bloque en bytes 
-                    });
-                    //console.log("pathRemoto" , parameter.dirRemoto+instance+file+".log");
                 }
-                //res.write(`data: ${JSON.stringify({type: 'progress',message: `Descarga completa`})}\n\n`);
-                //console.log("pathLocal", "C:/Users/e10517a/Documents/NetBeansProjects/DescargarSeo"+parameter.dirLocal+instance);
+
+            } else {
+                for (const file of parameter.files) {
+                    if (parameter.fecha) {
+                        pathRemoto = parameter.dirRemoto + instance + file + "-" + parameter.fecha + ".log.gz";
+                        res.write(`data: ${JSON.stringify({ type: 'progress', message: `Inicio la descarga de ${file}-${parameter.fecha}.log` })}\n\n`);
+                        try {
+                            const stats = await sftp.stat(pathRemoto);
+                            fileLocal = pathLocal + file + "-" + parameter.fecha + ".log.gz";
+                            pathGzIn = pathLocal + file + "-" + parameter.fecha + ".log.gz";
+                            pathGzOut = pathGzIn.substring(0, pathGzIn.length - 3);
+                        } catch (err: any) {
+                            if (err.code === 2 || err.code === 'ENOENT') { // código 2 = No such file 
+                                pathRemoto = pathRemoto.substring(0, pathRemoto.length - 3)
+                                fileLocal = pathLocal + file + "-" + parameter.fecha + ".log";
+                                pathGzIn = pathLocal + file + "-" + parameter.fecha + ".log";
+                                pathGzOut = pathGzIn
+                            } else {
+                                res.write(`data: ${JSON.stringify({ type: 'progress', message: err })}\n\n`);
+                            }
+                        }
+                        await sftp.fastGet(pathRemoto, fileLocal, {
+                            concurrency: 64, // número de bloques simultáneos 
+                            chunkSize: 32768 // tamaño de cada bloque en bytes 
+                        });
+
+                        // Descomprimir usando pipeline
+                        if (pathGzIn.includes(".gz")) {
+                            await pipe(
+                                fs.createReadStream(pathGzIn),
+                                zlib.createGunzip(),
+                                fs.createWriteStream(pathGzOut)
+                            );
+                        }
+                    } else {
+                        pathRemoto = parameter.dirRemoto + instance + file + ".log";
+                        res.write(`data: ${JSON.stringify({ type: 'progress', message: `Inicio la descarga de ${file}.log` })}\n\n`);
+                        await sftp.fastGet(pathRemoto, pathLocal + file + ".log", {
+                            concurrency: 64, // número de bloques simultáneos 
+                            chunkSize: 32768 // tamaño de cada bloque en bytes 
+                        });
+                        //console.log("pathRemoto" , parameter.dirRemoto+instance+file+".log");
+                    }
+                    //res.write(`data: ${JSON.stringify({type: 'progress',message: `Descarga completa`})}\n\n`);
+                    //console.log("pathLocal", "C:/Users/e10517a/Documents/NetBeansProjects/DescargarSeo"+parameter.dirLocal+instance);
+                }
+
             }
+
+
 
         }
         await sftp.end();

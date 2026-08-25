@@ -74,7 +74,7 @@ const Download = () => {
         if (!Object.values(formData.checkboxesFile).some((value) => value)) {
             errors.checkboxesFile = 'Debe seleccionar un log';
         }
-        
+
         if (formData.selectedPlatformOption == "JBOSS") {
             if (!Object.values(formData.checkboxesInstance).some((value) => value)) {
                 errors.checkboxesInstance = 'Debe seleccionar una instancia';
@@ -557,7 +557,7 @@ const Download = () => {
                                 Seleccionar Instancias:
                             </h3>
                         </div>
-                        <div className='items-center'>
+                        <div className='items-center pb-3'>
                             <div className='grid grid-cols-3 items-center gap-6 pb-8'>
                                 <label className='flex items-center cursor-pointer'>
                                     <input
@@ -595,48 +595,86 @@ const Download = () => {
                                         </p>
                                     )}
                                 </label>
-
-
-                                <label className='flex items-center cursor-pointer col-span-3 '>
-                                    <input
-                                        type='checkbox'
-                                        checked={formData.downloadByDate}
-                                        onChange={(e) => handleDownDataChange(e.target.checked)}
-                                    />
-                                    <span className="ml-2 text-gray-700">¿Descargar por fecha?</span>
-                                </label>
-                                {formData.downloadByDate && (
-                                    <>
-                                        <div className='flex items-center cursor-pointer col-span-3'>
-                                            <label className='block text-sm text-gray-600'>
-                                                <span className="block text-sm text-gray-600">Seleccione la fecha</span>
-                                            </label>
-                                        </div>
-                                        <div className='flex items-center cursor-pointer col-span-3'>
-                                            <input
-                                                type='date'
-                                                name='selectedDate'
-                                                value={formData.selectedDate}
-                                                onChange={handleChange}
-                                                max={yesterday}
-                                                className='w-full px-3 py-2 border border-gray-300 rounded-md'
-                                            />
-
-                                        </div>
-                                        <div className='flex items-center cursor-pointer col-span-3'>
-                                            {errors.selectedDate && (
-                                                <p className='flex items-center cursor-pointer mt-2 text-red-600'>
-                                                    {errors.selectedDate}
-                                                </p>
-                                            )}
-                                        </div>
-
-                                    </>
-                                )}
-
                             </div>
                         </div>
                     </>)}
+                    {formData.selectedPlatformOption == "AWS" && (<>
+                        <div className="pt-6 border-t border-gray-200">
+                            <h3 className="text-lg font-semibold text-gray-800 mb-4">
+                                Seleccionar Services:
+                            </h3>
+                        </div>
+                        <div className='items-center pb-3'>
+                            <div className='grid grid-cols-2 items-center gap-6 pb-8'>
+                                <label className='flex items-center cursor-pointer'>
+                                    <input
+                                        type='checkbox'
+                                        name='instanceF'
+                                        checked={formData.checkboxesInstance.instanceF}
+                                        onChange={handleChange}
+                                    />
+                                    <span className="ml-2 text-gray-700">Decisor-WS</span>
+                                </label>
+                                <label className='flex items-center cursor-pointer'>
+                                    <input
+                                        type='checkbox'
+                                        name='instanceG'
+                                        checked={formData.checkboxesInstance.instanceG}
+                                        onChange={handleChange}
+                                    />
+                                    <span className="ml-2 text-gray-700">Decisor Batch WS</span>
+                                </label>
+                                <label className='flex items-center cursor-pointer col-span-3 '>
+                                    {errors.checkboxesInstance && (
+                                        <p className='flex items-center cursor-pointer mt-2 text-red-600'>
+                                            {errors.checkboxesInstance}
+                                        </p>
+                                    )}
+                                </label>
+                            </div>
+                        </div>
+                    </>)}
+                    <div className='items-center'>
+                        <div className='grid grid-cols-3 items-center gap-6 pb-8'>
+                            <label className='flex items-center cursor-pointer col-span-3 '>
+                                <input
+                                    type='checkbox'
+                                    checked={formData.downloadByDate}
+                                    onChange={(e) => handleDownDataChange(e.target.checked)}
+                                />
+                                <span className="ml-2 text-gray-700">¿Descargar por fecha?</span>
+                            </label>
+                            {formData.downloadByDate && (
+                                <>
+                                    <div className='flex items-center cursor-pointer col-span-3'>
+                                        <label className='block text-sm text-gray-600'>
+                                            <span className="block text-sm text-gray-600">Seleccione la fecha</span>
+                                        </label>
+                                    </div>
+                                    <div className='flex items-center cursor-pointer col-span-3'>
+                                        <input
+                                            type='date'
+                                            name='selectedDate'
+                                            value={formData.selectedDate}
+                                            onChange={handleChange}
+                                            max={yesterday}
+                                            className='w-full px-3 py-2 border border-gray-300 rounded-md'
+                                        />
+
+                                    </div>
+                                    <div className='flex items-center cursor-pointer col-span-3'>
+                                        {errors.selectedDate && (
+                                            <p className='flex items-center cursor-pointer mt-2 text-red-600'>
+                                                {errors.selectedDate}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                </>
+                            )}
+                        </div>
+                    </div>
+
                     <a className='pb-4 flex items-center gap-2 text-blue-700 hover:text-blue-400 transition-colors'
                         href="http://localhost:5174/read"  >
                         <span className='text-base'>Ver Logs Monitor</span>

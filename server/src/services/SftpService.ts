@@ -12,61 +12,65 @@ const pipe = promisify(pipeline);
 const ensureDirExists = (dir: string) => {
     if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
-        console.log("Directorio creado:", dir);
+        //console.log("Directorio creado:", dir);
     }
 };
 
 //Funcion para eliminar el archivos anteriores
-export async function clearDirectory(dir: string) {
-    fs.readdir(dir, (err, archivos) => {
-        if (err) {
+export async function clearDirectory(dir: string): Promise<void> {
+    let archivos: string[];
+
+    try {
+        archivos = await readdir(dir);
+    } catch {
+        return;
+    }
+
+    await Promise.all(archivos.map(async (archivo) => {
+        try {
+            await unlink(path.join(dir, archivo));
+        } catch {
             return;
         }
-        // Iterar sobre cada archivo y eliminarlo
-        archivos.forEach((archivo) => {
-            const rutaCompleta = path.join(dir, archivo);
-
-            fs.unlink(rutaCompleta, (err) => {
-                if (err) {
-                    return;
-                }
-            });
-        });
-    });
-
+    }));
 };
 
-export async function eliminarComprimidos(dir: string) {
-    fs.readdir(dir, (err, archivos) => {
-        if (err) {
-            return;
-        }
-        // Iterar sobre cada archivo y eliminarlo
-        archivos.forEach((archivo) => {
-            const rutaCompleta = path.join(dir, archivo);
-            if (archivo.endsWith(".gz")) {
-                fs.unlink(rutaCompleta, (err) => {
-                    if (err) {
-                        return;
-                    }
-                });
-            }
-        });
-    });
+export async function eliminarComprimidos(dir: string): Promise<void> {
+    let archivos: string[];
 
+    try {
+        archivos = await readdir(dir);
+    } catch {
+        return;
+    }
+
+    await Promise.all(archivos
+        .filter((archivo) => archivo.endsWith(".gz"))
+        .map(async (archivo) => {
+            try {
+                await unlink(path.join(dir, archivo));
+            } catch {
+                return;
+            }
+        }));
 };
 
 export async function testSftp(parameter: any) {
     const sftp = new SftpClient();
     try {
         await sftp.connect(parameter);
-        console.log('✅ Conexión SFTP exitosa');
+        //console.log('✅ Conexión SFTP exitosa');
         //debugger;
-        await sftp.end();
-        console.log('🔌 Conexión cerrada');
+        //console.log('🔌 Conexión cerrada');
         return true;
     } catch (err) {
         throw err;
+    } finally {
+        try {
+            await sftp.end();
+        } catch {
+            // La conexión ya puede estar cerrada o no haberse establecido.
+        }
     }
 }
 
@@ -79,6 +83,10 @@ export async function connectSftpDemo(parameter: any, req: Request, res: Respons
     var pathGzIn = "";
     var pathGzOut = "";
 
+    const ahora = Date.now();
+    const horas = 0.5;
+    const haceUnaHora = ahora - horas * 60 * 60 * 1000;
+
     try {
         res.write(`data: ${JSON.stringify({ type: 'server', message: 'Conectando al servidor: ' + parameter.host })}\n\n`);
         await sftp.connect(parameter);
@@ -86,32 +94,57 @@ export async function connectSftpDemo(parameter: any, req: Request, res: Respons
 
         //descargar archivo
         for (const instance of parameter.instancias) {
-            pathLocal = "C:/Users/e10517a/Books/NetBeansProjects/DescargarSeo" + parameter.dirLocal + instance;
+            pathLocal = path.join(
+                process.env['dir.path.local'] || "",
+                parameter.dirLocal || "",
+                instance
+            ) + path.sep;
             ensureDirExists(pathLocal);
             res.write(`data: ${JSON.stringify({ type: 'info', message: `Instancia:  ${instance}` })}\n\n`);
             if (parameter.platform === "AWS") {
-                pathRemoto = parameter.dirRemoto + instance ;
+                if (parameter.fecha) {
+                    pathRemoto = parameter.dirRemoto + instance+"old/";
+                    //pathRemoto = parameter.dirRemoto + instance;
+                } else {
+                    pathRemoto = parameter.dirRemoto + instance;
+                }
                 const files = await sftp.list(pathRemoto);
                 for (const item of files) {
-                    if (item.type === "-") {
-                        if (item.name.includes("excepciones") || item.name.includes("health") || item.name.includes("tiempos") || item.name.includes("splunk") || item.name.includes("catalogaciones")) {
+                    if (item.type !== "-") {
+                        continue;
+                    }
+                    // Ignorar archivos modificados hace más de una hora
+                    if (!parameter.fecha) { 
+                        if (item.modifyTime < haceUnaHora) {
                             continue;
                         }
-                        res.write(`data: ${JSON.stringify({ type: 'progress', message: `Inicio la descarga de ${item.name}` })}\n\n`);
-                        await sftp.fastGet(pathRemoto + item.name, pathLocal + item.name, {
-                            concurrency: 64, // número de bloques simultáneos 
-                            chunkSize: 32768 // tamaño de cada bloque en bytes 
-                        });
-                        console.log("pathRemoto >> " , pathRemoto + item.name , pathLocal + item.name);
-                        // Descomprimir usando pipeline
-                        /*if (pathGzIn.includes(".gz")) {
-                            await pipe(
-                                fs.createReadStream(pathGzIn),
-                                zlib.createGunzip(),
-                                fs.createWriteStream(pathGzOut)
-                            );
-                        }**/
                     }
+
+                    if (item.name.includes("excepciones") || item.name.includes("health") || item.name.includes("tiempos") || item.name.includes("splunk") || item.name.includes("catalogaciones")) {
+                        continue;
+                    }
+                    if (parameter.fecha) { 
+                        if (!item.name.includes(parameter.fecha)) {
+                            continue;
+                        }
+                    }
+                    res.write(`data: ${JSON.stringify({ type: 'progress', message: `Inicio la descarga de ${item.name}` })}\n\n`);
+                    await sftp.fastGet(pathRemoto + item.name, pathLocal + item.name, {
+                        concurrency: 64, // número de bloques simultáneos 
+                        chunkSize: 32768 // tamaño de cada bloque en bytes 
+                    });
+                    pathGzIn = pathLocal + item.name;
+                    pathGzOut = pathLocal + item.name.substring(0, item.name.length - 3);
+                    //console.log("pathRemoto >> " , pathRemoto + item.name , pathLocal + item.name);
+                    // Descomprimir usando pipeline
+                    if (pathGzIn.includes(".gz")) {
+                        await pipe(
+                            fs.createReadStream(pathGzIn),
+                            zlib.createGunzip(),
+                            fs.createWriteStream(pathGzOut)
+                        ); 
+                    }
+
                 }
 
             } else {
@@ -127,10 +160,10 @@ export async function connectSftpDemo(parameter: any, req: Request, res: Respons
                         } catch (err: any) {
                             if (err.code === 2 || err.code === 'ENOENT') { // código 2 = No such file 
                                 pathRemoto = pathRemoto.substring(0, pathRemoto.length - 3)
-                                fileLocal = pathLocal + file + "-" + parameter.fecha + ".log";
-                                pathGzIn = pathLocal + file + "-" + parameter.fecha + ".log";
+                                fileLocal = pathLocal + file + "-" + ".log";
+                                pathGzIn = pathLocal + file + "-" + ".log";
                                 pathGzOut = pathGzIn
-                            } else {
+                            } else { 
                                 res.write(`data: ${JSON.stringify({ type: 'progress', message: err })}\n\n`);
                             }
                         }
@@ -157,7 +190,6 @@ export async function connectSftpDemo(parameter: any, req: Request, res: Respons
                         //console.log("pathRemoto" , parameter.dirRemoto+instance+file+".log");
                     }
                     //res.write(`data: ${JSON.stringify({type: 'progress',message: `Descarga completa`})}\n\n`);
-                    //console.log("pathLocal", "C:/Users/e10517a/Documents/NetBeansProjects/DescargarSeo"+parameter.dirLocal+instance);
                 }
 
             }
@@ -165,12 +197,17 @@ export async function connectSftpDemo(parameter: any, req: Request, res: Respons
 
 
         }
-        await sftp.end();
         res.write(`data: ${JSON.stringify({ type: 'progress', message: 'Conexion cerrada...' })}\n\n`);
         //console.log('🔌 Conexión cerrada');
         return true;
     } catch (err) {
         //console.error('Error en conexión SFTP:', err);
         throw err;
+    } finally {
+        try {
+            await sftp.end();
+        } catch {
+            // La conexión ya puede estar cerrada o no haberse establecido.
+        }
     }
 }

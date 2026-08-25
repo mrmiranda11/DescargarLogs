@@ -92,7 +92,7 @@ export class SftpController {
             }
             //debugger;    
             if (selectedPlatformOption == "AWS") {
-                
+
                 parameter.platform = "AWS";
                 // Recorres las propiedades y agregas las que sean true
                 // Inicializas instancias como array vacío
@@ -105,34 +105,27 @@ export class SftpController {
                 if (checkboxesFile.karws && process.env['sftp.aws.server.instance3']) {
                     parameter.instancias.push(process.env['sftp.aws.server.instance3']);
                 }
-                if (checkboxesFile.decisorws && process.env['sftp.aws.server.instance4']) {
-                    parameter.instancias.push(process.env['sftp.aws.server.instance4']);
-                }
-                if (checkboxesFile.decisorws && process.env['sftp.aws.server.instance5']) {
-                    parameter.instancias.push(process.env['sftp.aws.server.instance5']);
+                if (checkboxesFile.decisorws) {
+                    const instances = [
+                        process.env['sftp.aws.server.instance4'],
+                        process.env['sftp.aws.server.instance5'],
+                        process.env['sftp.aws.server.instance6'],
+                        process.env['sftp.aws.server.instance7'],
+                        process.env['sftp.aws.server.instance8'],
+                    ].filter((instance): instance is string => Boolean(instance));
+
+                    parameter.instancias.push(...instances);
                 }
                 if (selectedOption == "DEMO") {
                     parameter.dirRemoto = process.env["sftp.aws.server.remote"];
                     await clearInstancias("" + process.env['sftp.aws.local.dir1'], parameter.instancias);
                     await connectSftpDemo({ ...parameter, host: process.env['sftp.aws.server1.host'], dirLocal: process.env['sftp.aws.local.dir1'] }, req, res);
                     await deleteComprimidos("" + process.env['sftp.aws.local.dir1'], parameter.instancias);
-                    await clearInstancias("" + process.env['sftp.aws.local.dir2'], parameter.instancias);
-                    await connectSftpDemo({ ...parameter, host: process.env['sftp.aws.server2.host'], dirLocal: process.env['sftp.aws.local.dir2'] }, req, res);
-                    await deleteComprimidos("" + process.env['sftp.aws.local.dir2'], parameter.instancias);
-                }else{
+                } else {
                     parameter.dirRemoto = process.env["sftp.aws.server.remote.prod"];
                     await clearInstancias("" + process.env['sftp.aws.local.dir3'], parameter.instancias);
                     await connectSftpDemo({ ...parameter, host: process.env['sftp.aws.server3.host'], dirLocal: process.env['sftp.aws.local.dir3'] }, req, res);
                     await deleteComprimidos("" + process.env['sftp.aws.local.dir3'], parameter.instancias);
-                    
-                    await clearInstancias("" + process.env['sftp.aws.local.dir4'], parameter.instancias);
-                    await connectSftpDemo({ ...parameter, host: process.env['sftp.aws.server4.host'], dirLocal: process.env['sftp.aws.local.dir4'] }, req, res);
-                    await deleteComprimidos("" + process.env['sftp.aws.local.dir4'], parameter.instancias);
-
-                    await clearInstancias("" + process.env['sftp.aws.local.dir5'], parameter.instancias);
-                    await connectSftpDemo({ ...parameter, host: process.env['sftp.aws.server5.host'], dirLocal: process.env['sftp.aws.local.dir5'] }, req, res);
-                    await deleteComprimidos("" + process.env['sftp.aws.local.dir5'], parameter.instancias);
-
                 }
             } else {
                 // Recorres las propiedades y agregas las que sean true
@@ -172,10 +165,10 @@ export class SftpController {
 
             if (segundos > 60) {
                 const minutos = (segundos / 60).toFixed(2);
-                console.log(`Tiempo total: ${minutos} minutos`);
+                //console.log(`Tiempo total: ${minutos} minutos`);
                 res.write(`data: ${JSON.stringify({ type: 'progress', message: `Tiempo total de ejecucion: ${minutos} minutos` })}\n\n`);
             } else {
-                console.log(`Tiempo total: ${segundos.toFixed(2)} segundos`);
+                //console.log(`Tiempo total: ${segundos.toFixed(2)} segundos`);
                 res.write(`data: ${JSON.stringify({ type: 'progress', message: `Tiempo total de ejecucion: ${segundos.toFixed(2)} segundos` })}\n\n`);
             }
             return res.end();

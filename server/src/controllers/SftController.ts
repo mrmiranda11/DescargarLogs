@@ -7,7 +7,7 @@ import dotenv from 'dotenv'
 
 dotenv.config();
 
-interface Parameter { port: number; username?: string; password?: string; dirRemoto?: string; instancias: string[]; platform?: string; files: string[]; fecha?: String }
+interface Parameter { port: number; username?: string; password?: string; dirRemoto?: string; instancias: string[]; platform?: string; files: string[]; fecha?: string; fechaFin?: string; modoFecha?: 'nombre' | 'modificacion' }
 
 async function clearInstancias(baseDir: string, instancias: any) {
     //debugger;
@@ -19,6 +19,23 @@ async function clearInstancias(baseDir: string, instancias: any) {
         );
         await clearDirectory(dir);
     }
+}
+
+async function clearAwsProdDirectory(baseDir: string) {
+    const localRoot = process.env['dir.path.local'];
+    if (!localRoot || !baseDir) {
+        throw new Error('No está configurada la ruta local de logs AWS PROD');
+    }
+
+    const relativeDir = baseDir.replace(/^[\\/]+/, '');
+    const targetDir = path.resolve(localRoot, relativeDir);
+    const expectedDir = path.resolve(localRoot, 'LogsDecisor', 'PROD', '31');
+
+    if (targetDir !== expectedDir) {
+        throw new Error(`Se canceló la limpieza: la ruta AWS PROD no corresponde a ${expectedDir}`);
+    }
+
+    await clearDirectory(targetDir);
 }
 
 async function deleteComprimidos(baseDir: string, instancias: any) {
@@ -76,7 +93,7 @@ export class SftpController {
             files: process.env['sftp.server.files']?.split(',') || []
         };
         try {
-            const { selectedOption, checkboxesFile, checkboxesInstance, selectedPlatformOption, selectedDate } = req.body;
+            const { selectedOption, checkboxesFile, checkboxesInstance, selectedPlatformOption, selectedDate, startDate, endDate, downloadByDate, dateMode } = req.body;
 
             if (!checkboxesFile.seo) {
                 parameter.files = parameter.files.filter(f => f !== "SEO_DICTUM");
@@ -87,8 +104,22 @@ export class SftpController {
             if (!checkboxesFile.karws) {
                 parameter.files = parameter.files.filter(f => f !== "KARWS" && f !== "KARWS2");
             }
-            if (selectedDate) {
-                parameter.fecha = selectedDate;
+            if (!checkboxesFile.hc) {
+                parameter.files = parameter.files.filter(f => f !== "HC" );
+            } else if (!parameter.files.includes("HC")) {
+                // HC-PL usa un nombre de log que puede no estar en sftp.server.files.
+                parameter.files.push("HC");
+            }
+            if (downloadByDate) {
+                const inicio = startDate || selectedDate;
+                const fin = endDate || inicio;
+                const fechaValida = (valor: string) => /^\d{4}-\d{2}-\d{2}$/.test(valor) && !Number.isNaN(Date.parse(`${valor}T00:00:00Z`)) && new Date(`${valor}T00:00:00Z`).toISOString().slice(0, 10) === valor;
+                if (!fechaValida(inicio) || !fechaValida(fin) || fin < inicio) {
+                    throw new Error('El rango de fechas no es válido');
+                }
+                parameter.fecha = inicio;
+                parameter.fechaFin = fin;
+                parameter.modoFecha = dateMode === 'modificacion' ? 'modificacion' : 'nombre';
             }
             //debugger;    
             if (selectedPlatformOption == "AWS") {
@@ -112,9 +143,16 @@ export class SftpController {
                         process.env['sftp.aws.server.instance6'],
                         process.env['sftp.aws.server.instance7'],
                         process.env['sftp.aws.server.instance8'],
+                        process.env['sftp.aws.server.instance9'],
                     ].filter((instance): instance is string => Boolean(instance));
 
                     parameter.instancias.push(...instances);
+                }
+                if (checkboxesFile.hc && process.env['sftp.aws.server.instance9']) {
+                    const hcInstance = process.env['sftp.aws.server.instance9'];
+                    if (!parameter.instancias.includes(hcInstance)) {
+                        parameter.instancias.push(hcInstance);
+                    }
                 }
                 if (selectedOption == "DEMO") {
                     parameter.dirRemoto = process.env["sftp.aws.server.remote"];
@@ -123,9 +161,13 @@ export class SftpController {
                     await deleteComprimidos("" + process.env['sftp.aws.local.dir1'], parameter.instancias);
                 } else {
                     parameter.dirRemoto = process.env["sftp.aws.server.remote.prod"];
-                    await clearInstancias("" + process.env['sftp.aws.local.dir3'], parameter.instancias);
-                    await connectSftpDemo({ ...parameter, host: process.env['sftp.aws.server3.host'], dirLocal: process.env['sftp.aws.local.dir3'] }, req, res);
-                    await deleteComprimidos("" + process.env['sftp.aws.local.dir3'], parameter.instancias);
+                    const awsProdLocalDir = process.env['sftp.aws.local.dir3'];
+                    if (!awsProdLocalDir) {
+                        throw new Error('No está configurada sftp.aws.local.dir3');
+                    }
+                    await clearAwsProdDirectory(awsProdLocalDir);
+                    await connectSftpDemo({ ...parameter, host: process.env['sftp.aws.server3.host'], dirLocal: awsProdLocalDir }, req, res);
+                    await deleteComprimidos(awsProdLocalDir, parameter.instancias);
                 }
             } else {
                 // Recorres las propiedades y agregas las que sean true

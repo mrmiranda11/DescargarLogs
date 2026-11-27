@@ -4,7 +4,7 @@ import viteLogo from '/vite.svg'
 import { ExternalLink } from 'lucide-react';
 import '../App.css'
 
-const URL_API = "http://localhost:3001/";
+const URL_API = `http://${window.location.hostname}:3001/`;
 
 
 const Download = () => {
@@ -14,7 +14,8 @@ const Download = () => {
         checkboxesFile: {
             seo: false,
             karws: false,
-            decisorws: false
+            decisorws: false,
+            hc: false
         },
         checkboxesInstance: {
             instanceF: false,
@@ -22,7 +23,9 @@ const Download = () => {
             instanceH: false
         },
         downloadByDate: false,
-        selectedDate: ''
+        dateMode: 'nombre',
+        startDate: '',
+        endDate: ''
 
     });
     const [loading, setLoading] = useState(false);
@@ -39,6 +42,8 @@ const Download = () => {
     const [logs, setLogs] = useState([]);
     const [isProcessing, setIsProcessing] = useState(false);
 
+    const fechaActual = new Date();
+    const todayLocal = `${fechaActual.getFullYear()}-${String(fechaActual.getMonth() + 1).padStart(2, '0')}-${String(fechaActual.getDate()).padStart(2, '0')}`;
     const today = new Date();
     today.setDate(today.getDate() - 1); // restar un día 
     const yesterday = today.toISOString().split("T")[0];
@@ -81,9 +86,11 @@ const Download = () => {
             }
         }
 
-        if (formData.downloadByDate && formData.selectedPlatformOption == "JBOSS") {
-            if (!formData.selectedDate.trim()) {
-                errors.selectedDate = 'Debe ingresar una fecha';
+        if (formData.downloadByDate) {
+            if (!formData.startDate || !formData.endDate) {
+                errors.selectedDate = 'Debe ingresar fecha de inicio y fecha de fin';
+            } else if (formData.endDate < formData.startDate) {
+                errors.selectedDate = 'La fecha de fin debe ser igual o posterior a la de inicio';
             }
         } else {
             delete errors.selectedDate;
@@ -152,7 +159,8 @@ const Download = () => {
         setFormData(prev => ({
             ...prev,
             downloadByDate: checked,
-            selectedDate: checked ? prev.selectedDate : ''
+            startDate: checked ? prev.startDate : '',
+            endDate: checked ? prev.endDate : ''
         }))
     };
 
@@ -217,7 +225,9 @@ const Download = () => {
                     checkboxesFile: formData.checkboxesFile,
                     checkboxesInstance: formData.checkboxesInstance,
                     downloadByDate: formData.downloadByDate,
-                    selectedDate: formData.selectedDate
+                    dateMode: formData.dateMode,
+                    startDate: formData.startDate,
+                    endDate: formData.endDate
                 })
             });
             // Leer el stream 
@@ -542,6 +552,15 @@ const Download = () => {
                                 />
                                 <span className="ml-2 text-gray-700">DecisorWS</span>
                             </label>
+                            <label className='flex items-center cursor-pointer'>
+                                <input
+                                    type='checkbox'
+                                    name='hc'
+                                    checked={formData.checkboxesFile.hc}
+                                    onChange={handleChange}
+                                />
+                                <span className="ml-2 text-gray-700">HC-PL</span>
+                            </label>
                             <label className='flex items-center cursor-pointer col-span-3 '>
                                 {errors.checkboxesFile && (
                                     <p className='flex items-center cursor-pointer mt-2 text-red-600'>
@@ -646,21 +665,39 @@ const Download = () => {
                             </label>
                             {formData.downloadByDate && (
                                 <>
+                                    <div className='col-span-3'>
+                                        <label className='block text-sm text-gray-600' htmlFor='dateMode'>Buscar fecha en</label>
+                                        <select id='dateMode' name='dateMode' value={formData.dateMode} onChange={handleChange}
+                                            className='w-full px-3 py-2 border border-gray-300 rounded-md'>
+                                            <option value='nombre'>Nombre del archivo</option>
+                                            <option value='modificacion'>Fecha de modificación del archivo</option>
+                                        </select>
+                                    </div>
                                     <div className='flex items-center cursor-pointer col-span-3'>
                                         <label className='block text-sm text-gray-600'>
-                                            <span className="block text-sm text-gray-600">Seleccione la fecha</span>
+                                            <span className="block text-sm text-gray-600">Seleccione el rango de fechas (para un solo día, use la misma fecha en ambos campos)</span>
                                         </label>
                                     </div>
                                     <div className='flex items-center cursor-pointer col-span-3'>
                                         <input
                                             type='date'
-                                            name='selectedDate'
-                                            value={formData.selectedDate}
+                                            name='startDate'
+                                            aria-label='Fecha de inicio'
+                                            value={formData.startDate}
                                             onChange={handleChange}
-                                            max={yesterday}
+                                            max={formData.dateMode === 'modificacion' ? todayLocal : yesterday}
                                             className='w-full px-3 py-2 border border-gray-300 rounded-md'
                                         />
-
+                                        <input
+                                            type='date'
+                                            name='endDate'
+                                            aria-label='Fecha de fin'
+                                            value={formData.endDate}
+                                            onChange={handleChange}
+                                            min={formData.startDate}
+                                            max={formData.dateMode === 'modificacion' ? todayLocal : yesterday}
+                                            className='w-full px-3 py-2 border border-gray-300 rounded-md'
+                                        />
                                     </div>
                                     <div className='flex items-center cursor-pointer col-span-3'>
                                         {errors.selectedDate && (
@@ -676,7 +713,7 @@ const Download = () => {
                     </div>
 
                     <a className='pb-4 flex items-center gap-2 text-blue-700 hover:text-blue-400 transition-colors'
-                        href="http://localhost:5174/read"  >
+                        href={`http://${window.location.hostname}:5174/read`}  >
                         <span className='text-base'>Ver Logs Monitor</span>
                         <ExternalLink size={16} />
                     </a>
